@@ -82,6 +82,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#8ec8f0');
 scene.fog = new THREE.Fog('#9ed4f2', 200, 500);
 const cam = new THREE.PerspectiveCamera(62, 1, 0.35, 640);
+scene.add(cam);
 function resize(){
   const w = innerWidth, h = innerHeight;
   R.setSize(w, h, false);
@@ -162,7 +163,7 @@ const SFX = {
 
 const keys = Object.create(null);
 const joy = {ax:0, ay:0, active:false, id:-1};
-const look = {yaw:0.2, pid:-1, lx:0, ly:0};
+const look = {yaw:0.2, pitch:0, pid:-1, lx:0, ly:0};
 const btn = {jump:false, grab:false, fire:false};
 
 function bindHold(el, key){
@@ -179,30 +180,58 @@ bindHold($('bFire'), 'fire');
 
 const joyEl = $('joy'), knob = $('knob');
 function setJoy(x,y){
-  const r = joyEl.clientWidth/2;
+  const r = joyEl.getBoundingClientRect().width/2 || joyEl.clientWidth/2 || 1;
   let dx=x, dy=y, m=Math.hypot(dx,dy);
   if(m>r){ dx=dx/m*r; dy=dy/m*r; m=r; }
   knob.style.transform = `translate(${dx}px,${dy}px)`;
   joy.ax = dx/r; joy.ay = dy/r;
 }
+function joyFromEvent(e){
+  const r=joyEl.getBoundingClientRect();
+  setJoy(e.clientX-(r.left+r.width/2), e.clientY-(r.top+r.height/2));
+}
 function resetJoy(){
   joy.ax=0; joy.ay=0; joy.active=false; joy.id=-1;
   knob.style.transform='';
+  joyEl.style.left='4.5vh';
+  joyEl.style.top='';
+  joyEl.style.bottom='4.5vh';
 }
-joyEl.addEventListener('pointerdown', e=>{
-  e.preventDefault(); e.stopPropagation(); unlockAudio();
-  joy.active=true; joy.id=e.pointerId; joyEl.setPointerCapture(e.pointerId);
-  const r=joyEl.getBoundingClientRect();
-  setJoy(e.clientX-(r.left+r.width/2), e.clientY-(r.top+r.height/2));
+function startJoy(e, relocate){
+  if(joy.active) return false;
+  e.preventDefault(); e.stopPropagation();
+  unlockAudio();
+  joy.active=true; joy.id=e.pointerId;
+  if(relocate){
+    const r = joyEl.offsetWidth/2;
+    joyEl.style.left = (e.clientX-r)+'px';
+    joyEl.style.top = (e.clientY-r)+'px';
+    joyEl.style.bottom = 'auto';
+    setJoy(0,0);
+  } else {
+    joyFromEvent(e);
+  }
+  try{ joyEl.setPointerCapture(e.pointerId); }catch(err){}
+  return true;
+}
+joyEl.addEventListener('pointerdown', e=> startJoy(e, false));
+// iPad: HUD used to swallow the stick, so also start a joystick from a left-side press on the canvas
+glc.addEventListener('pointerdown', e=>{
+  if(typeof S!=='undefined' && S.mode!=='play') return;
+  if(joy.active) return;
+  if(e.clientX >= innerWidth*0.42) return;
+  const t=e.target;
+  if(t && t.closest && t.closest('button,#inv,#spawnBar,#pSaves,#nukePick,.panel,#joy')) return;
+  startJoy(e, true);
 });
-joyEl.addEventListener('pointermove', e=>{
-  if(!joy.active||e.pointerId!==joy.id) return;
-  const r=joyEl.getBoundingClientRect();
-  setJoy(e.clientX-(r.left+r.width/2), e.clientY-(r.top+r.height/2));
-});
-['pointerup','pointercancel','pointerleave'].forEach(ev=>joyEl.addEventListener(ev, e=>{
-  if(e.pointerId===joy.id) resetJoy();
-}));
+addEventListener('pointermove', e=>{
+  if(!joy.active || e.pointerId!==joy.id) return;
+  e.preventDefault();
+  joyFromEvent(e);
+}, {passive:false});
+function endJoy(e){ if(e.pointerId===joy.id) resetJoy(); }
+addEventListener('pointerup', endJoy);
+addEventListener('pointercancel', endJoy);
 
 addEventListener('keydown', e=>{
   keys[e.code]=true;
@@ -225,16 +254,20 @@ function jumpHeld(){ return btn.jump || keys.Space; }
 function grabHeld(){ return btn.grab || keys.KeyE; }
 function fireHeld(){ return btn.fire || keys.KeyF || keys.ControlLeft; }
 
-let camDrag=-1, camLX=0;
+let camDrag=-1, camLX=0, camLY=0;
 addEventListener('pointerdown', e=>{
+  if(e.pointerId===joy.id) return;
   if(e.target!==glc && e.target!==document.body) return;
   if(e.clientX < innerWidth*0.42) return;
-  camDrag=e.pointerId; camLX=e.clientX;
+  const t=e.target;
+  if(t && t.closest && t.closest('button,#inv,#spawnBar,#pSaves,#nukePick,.panel,#joy')) return;
+  camDrag=e.pointerId; camLX=e.clientX; camLY=e.clientY;
 });
 addEventListener('pointermove', e=>{
-  if(e.pointerId!==camDrag) return;
+  if(e.pointerId!==camDrag || e.pointerId===joy.id) return;
   look.yaw -= (e.clientX-camLX)*0.006;
-  camLX=e.clientX;
+  if(S.fp) look.pitch = clamp(look.pitch+(e.clientY-camLY)*0.005, -1.15, 1.15);
+  camLX=e.clientX; camLY=e.clientY;
 });
 addEventListener('pointerup', e=>{ if(e.pointerId===camDrag) camDrag=-1; });
 addEventListener('pointercancel', e=>{ if(e.pointerId===camDrag) camDrag=-1; });
@@ -262,7 +295,8 @@ const S = {
   lastAuto:0,
   grabWas:false,
   fireCd:0,
-  bannerT:0
+  bannerT:0,
+  fp:false
 };
 
 const INV_SLOTS = 12;

@@ -161,15 +161,19 @@ function spawnSoldier(team){
   return u;
 }
 
-function fireShot(from, team, face, type, owner){
+function fireShot(from, team, face, type, owner, pitch){
   const spd = type==='goo'?14:22;
   const col = type==='goo'?(team==='blue'?'#7dff5a':'#ff80c0'):(team==='blue'?'#d0e8ff':'#ffd0d0');
   const g = type==='goo'? mesh(SPH, col, 0.18,0.18,0.18, 0,0,0, scene)
                         : mesh(CYL, col, 0.07,0.32,0.07, 0,0,0, scene);
   if(type!=='goo') g.rotation.x=PI/2;
+  pitch = pitch||0;
+  const cy=Math.cos(pitch), sy=Math.sin(pitch);
+  const dist= (S.fp?0.85:0.6);
+  const y0= (S.fp? (from.y||0)+1.35 : (from.y||heightAt(from.x,from.z))+1.1);
   const s={
-    x:from.x+Math.sin(face)*0.6, y:(from.y||heightAt(from.x,from.z))+1.1, z:from.z+Math.cos(face)*0.6,
-    vx:Math.sin(face)*spd, vz:Math.cos(face)*spd, vy:0.2,
+    x:from.x+Math.sin(face)*dist*cy, y:y0-sy*dist, z:from.z+Math.cos(face)*dist*cy,
+    vx:Math.sin(face)*cy*spd, vz:Math.cos(face)*cy*spd, vy:-sy*spd,
     team, type, g, life:1.4, dmg: type==='goo'?1:1, owner
   };
   g.position.set(s.x,s.y,s.z);

@@ -82,6 +82,7 @@ function snapshot(){
   return {
     v:1, t:Date.now(),
     war:S.war, scoreB:S.scoreB, scoreR:S.scoreR, sel:S.sel,
+    fp:!!S.fp, pitch:look.pitch||0,
     player:{x:P.x,z:P.z,face:P.face,hp:P.hp},
     inv:{...inventory},
     units: units.map(u=>({
@@ -89,8 +90,30 @@ function snapshot(){
     }))
   };
 }
+function safePlayerPos(x,z,face){
+  const spawnX=-140, spawnZ=20;
+  let px=x, pz=z, pf=face||0;
+  if(!Number.isFinite(px) || !Number.isFinite(pz) || Math.abs(px)>HALF-6 || Math.abs(pz)>HALF-6){
+    return {x:spawnX, z:spawnZ, face:Math.PI/2, reset:true};
+  }
+  const rs=resolveSolid(px,pz,0.7);
+  px=rs.x; pz=rs.z;
+  if(!Number.isFinite(px) || !Number.isFinite(pz)) return {x:spawnX, z:spawnZ, face:Math.PI/2, reset:true};
+  // still buried in a wall? go back to the field spawn
+  for(const s of solids){
+    if(Math.hypot(px-s.x, pz-s.z) < (s.r||0)+0.45) return {x:spawnX, z:spawnZ, face:Math.PI/2, reset:true};
+  }
+  if(!Number.isFinite(pf)) pf=Math.PI/2;
+  return {x:px, z:pz, face:pf, reset:false};
+}
 function applySnap(data){
   if(!data||!data.v) return false;
+  // close any overlay that would swallow the joystick
+  $('pSaves').style.display='none';
+  $('nukePick').style.display='none';
+  S.nukeAim=false;
+  $('hint').classList.remove('show');
+  if(typeof resetJoy==='function') resetJoy();
   // clear dynamic
   for(const u of units) scene.remove(u.g);
   units.length=0;
@@ -104,10 +127,17 @@ function applySnap(data){
   S.sel=data.sel||null;
   for(const k of Object.keys(inventory)) delete inventory[k];
   if(data.inv) for(const k of Object.keys(data.inv)) inventory[k]=data.inv[k];
-  if(data.player){
-    P.x=data.player.x; P.z=data.player.z; P.face=data.player.face||0;
-    P.hp=data.player.hp||P.max; P.y=heightAt(P.x,P.z); P.vy=0;
-    P.alive=true; P.rag=false; P.g.visible=true; placePerson(P);
+  if(!P.g) spawnPlayer();
+  {
+    const src=data.player||{};
+    const pos=safePlayerPos(src.x, src.z, src.face);
+    P.x=pos.x; P.z=pos.z; P.face=pos.face;
+    P.hp=Number.isFinite(src.hp)&&src.hp>0?src.hp:P.max;
+    P.y=heightAt(P.x,P.z); P.vy=0;
+    P.alive=true; P.rag=false; P.ifr=0;
+    placePerson(P);
+    look.yaw=P.face;
+    look.pitch = Number.isFinite(data.pitch)?data.pitch:0;
   }
   if(data.units){
     for(const u of data.units){
@@ -121,6 +151,7 @@ function applySnap(data){
   if(S.war){ b.classList.add('on'); b.textContent='✌️ PEACE'; }
   else { b.classList.remove('on'); b.textContent='⚔️ WAR'; }
   renderInv(); updateScore(); updateSpawnBar();
+  setFP(!!data.fp, true);
   return true;
 }
 function writeSave(key, data){
@@ -346,37 +377,87 @@ function updatePlayer(dt){
   S.fireCd=Math.max(0,S.fireCd-dt);
   if(fireHeld() && S.fireCd<=0 && P.alive){
     S.fireCd=0.35;
-    fireShot(P, 'blue', P.face, 'foam', P);
+    fireShot(P, 'blue', S.fp?look.yaw:P.face, 'foam', P, S.fp?look.pitch:0);
   }
 }
+
+let viewArm=null;
+function ensureViewArm(){
+  if(viewArm) return viewArm;
+  viewArm=new THREE.Group();
+  // compact first-person hand + foam blaster in the lower-right
+  mesh(BOX, '#f0c4a0', 0.07,0.055,0.11, 0.20,-0.15,-0.40, viewArm);
+  mesh(BOX, '#3a6cff', 0.08,0.07,0.22, 0.20,-0.11,-0.52, viewArm);
+  const barrel=mesh(CYL, '#9ad0ff', 0.028,0.18,0.028, 0.20,-0.10,-0.66, viewArm);
+  barrel.rotation.x=PI/2;
+  mesh(BOX, '#ffd21a', 0.04,0.04,0.05, 0.255,-0.11,-0.48, viewArm);
+  mesh(BOX, '#eee', 0.03,0.05,0.06, 0.20,-0.16,-0.50, viewArm);
+  cam.add(viewArm);
+  viewArm.visible=false;
+  return viewArm;
+}
+function setFP(on, silent){
+  S.fp=!!on;
+  document.body.classList.toggle('fp', S.fp);
+  const b=$('bCam'); if(b) b.classList.toggle('on', S.fp);
+  const cr=$('cross'); if(cr) cr.style.display=S.fp?'block':'none';
+  ensureViewArm();
+  if(P.g) P.g.visible = !S.fp && P.alive && !P.rag;
+  if(viewArm) viewArm.visible = S.fp && P.alive && !P.rag;
+  cam.near = S.fp?0.08:0.35;
+  cam.fov = S.fp?72:62;
+  cam.updateProjectionMatrix();
+  if(!silent){ SFX.click(); toast(S.fp?'📷 First person':'📷 Third person'); markDirty(); }
+}
+function toggleFP(){ setFP(!S.fp); }
 
 function updateCamera(dt){
   if(keys.KeyQ) look.yaw += 1.5*dt;
   if(keys.KeyC) look.yaw -= 1.5*dt;
-  if(keys.ArrowLeft && !keys.KeyA) look.yaw += 1.5*dt;
-  if(keys.ArrowRight && !keys.KeyD) look.yaw -= 1.5*dt;
-  // soft follow player face when moving
-  const mv=moveInput();
-  if(Math.hypot(mv.x,mv.y)>0.4){
-    let dy = P.face-look.yaw;
-    while(dy>PI) dy-=2*PI; while(dy<-PI) dy+=2*PI;
-    look.yaw += dy*1.6*dt;
+  if(!S.fp){
+    if(keys.ArrowLeft && !keys.KeyA) look.yaw += 1.5*dt;
+    if(keys.ArrowRight && !keys.KeyD) look.yaw -= 1.5*dt;
+    const mv=moveInput();
+    if(Math.hypot(mv.x,mv.y)>0.4){
+      let dy = P.face-look.yaw;
+      while(dy>PI) dy-=2*PI; while(dy<-PI) dy+=2*PI;
+      look.yaw += dy*1.6*dt;
+    }
   }
-  const dist=11, h=6.4;
-  let tx=P.x - Math.sin(look.yaw)*dist;
-  let tz=P.z - Math.cos(look.yaw)*dist;
-  let ty=P.y + h;
+  let tx,ty,tz, lx,ly,lz;
+  if(S.fp){
+    tx=P.x; tz=P.z; ty=P.y+1.35;
+    const cy=Math.cos(look.pitch), sy=Math.sin(look.pitch);
+    lx=P.x+Math.sin(look.yaw)*cy;
+    ly=ty-sy;
+    lz=P.z+Math.cos(look.yaw)*cy;
+  } else {
+    const dist=11, h=6.4;
+    tx=P.x - Math.sin(look.yaw)*dist;
+    tz=P.z - Math.cos(look.yaw)*dist;
+    ty=P.y + h;
+    lx=P.x; ly=P.y+1.7; lz=P.z;
+  }
   if(S.shake>0){
-    tx+=rnd(-1,1)*S.shake*1.8;
-    ty+=rnd(-1,1)*S.shake*1.2;
-    tz+=rnd(-1,1)*S.shake*1.8;
+    tx+=rnd(-1,1)*S.shake*(S.fp?0.6:1.8);
+    ty+=rnd(-1,1)*S.shake*(S.fp?0.4:1.2);
+    tz+=rnd(-1,1)*S.shake*(S.fp?0.6:1.8);
     S.shake=Math.max(0,S.shake-dt);
   }
-  cam.position.x=lerp(cam.position.x,tx,1-Math.pow(0.001,dt));
-  cam.position.y=lerp(cam.position.y,ty,1-Math.pow(0.001,dt));
-  cam.position.z=lerp(cam.position.z,tz,1-Math.pow(0.001,dt));
-  const lx=P.x, ly=P.y+1.7, lz=P.z;
+  const k = S.fp ? 1 : (1-Math.pow(0.001,dt)); // snap in FP so we stay in the head
+  cam.position.x=lerp(cam.position.x,tx,k);
+  cam.position.y=lerp(cam.position.y,ty,k);
+  cam.position.z=lerp(cam.position.z,tz,k);
   cam.lookAt(lx,ly,lz);
+  if(viewArm){
+    viewArm.visible = S.fp && P.alive && !P.rag;
+    if(S.fp){
+      const bob=Math.sin(S.t*10)*0.02;
+      viewArm.position.set(0, bob, 0);
+      viewArm.rotation.z = Math.sin(S.t*8)*0.04;
+    }
+  }
+  if(P.g) P.g.visible = !S.fp && P.alive && !P.rag;
 }
 
 // ---------- Loop / start ----------
@@ -433,6 +514,13 @@ function startGame(){
 
 $('play').addEventListener('pointerdown', e=>{ e.preventDefault(); startGame(); });
 $('play').addEventListener('click', ()=>startGame());
+$('bCam').addEventListener('pointerdown', e=>{
+  e.preventDefault(); e.stopPropagation(); unlockAudio();
+  if(S.mode==='play') toggleFP();
+});
+addEventListener('keydown', e=>{
+  if(e.code==='KeyV' && !e.repeat && S.mode==='play'){ e.preventDefault(); toggleFP(); }
+});
 
 // Build world immediately under the title
 buildWorld();
@@ -452,6 +540,7 @@ window.GAME = {
   get pickups(){ return pickups; },
   get ragdolls(){ return ragdolls; },
   start: startGame,
+  setFP, toggleFP, look,
   setWar, setPos(x,z,yaw){
     P.x=x; P.z=z; P.y=heightAt(x,z); P.vy=0;
     if(yaw!=null){ P.face=yaw; look.yaw=yaw; }

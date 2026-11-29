@@ -13,7 +13,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#7ec8f0;font-family:"A
 canvas{display:block;touch-action:none}
 #gl{position:fixed;inset:0}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10;display:none}
-#hud button,#hud .pe,#pSaves,#pSaves *,#nukePick,#nukePick *,#spawnBar,#spawnBar *{pointer-events:auto}
+#hud button,#hud .pe,#joy,#knob,#pSaves,#pSaves *,#nukePick,#nukePick *,#spawnBar,#spawnBar *{pointer-events:auto}
 #tlbtns{position:absolute;left:1.4vh;top:1.4vh;display:flex;flex-direction:column;gap:.9vh;z-index:12}
 .tb{width:22vh;height:8vh;border:.5vh solid #fff;border-radius:2vh;font-family:inherit;font-weight:900;color:#fff;text-shadow:0 .3vh 0 #0006;box-shadow:0 .7vh 0 #0005;font-size:3.1vh;display:flex;align-items:center;justify-content:center;gap:.6vh;padding:0;line-height:1;cursor:pointer}
 .tb:active,.tb.dn{transform:translateY(.4vh);box-shadow:0 .3vh 0 #0005}
@@ -34,14 +34,21 @@ canvas{display:block;touch-action:none}
 #selN{text-align:center;font-size:1.8vh;color:#204818;font-weight:900;margin-top:.4vh;min-height:1.8vh;text-shadow:0 .15vh 0 #fff8}
 #mmapw{position:absolute;right:1.4vh;top:29.5vh;width:18vh;height:18vh;border-radius:50%;border:.45vh solid #fff;box-shadow:0 .5vh 0 #0004,inset 0 0 0 .3vh #0004;overflow:hidden;background:#8ec65a;pointer-events:none}
 #mmap{width:100%;height:100%;display:block}
-#joy{position:absolute;left:4.5vh;bottom:4.5vh;width:26vh;height:26vh;border-radius:50%;background:#ffffff22;border:.5vh solid #ffffff77}
-#knob{position:absolute;left:50%;top:50%;width:11vh;height:11vh;margin:-5.5vh 0 0 -5.5vh;border-radius:50%;background:#fffe;box-shadow:0 .6vh 0 #0005}
+#joy{position:absolute;left:4.5vh;bottom:4.5vh;width:26vh;height:26vh;border-radius:50%;background:#ffffff22;border:.5vh solid #ffffff77;pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:11vh;height:11vh;margin:-5.5vh 0 0 -5.5vh;border-radius:50%;background:#fffe;box-shadow:0 .6vh 0 #0005;pointer-events:none}
 .ab{position:absolute;border:.4vh solid #fff8;border-radius:50%;font-family:inherit;font-weight:900;color:#fff;text-shadow:0 .3vh 0 #0006;box-shadow:0 .8vh 0 #0006;font-size:2.4vh;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;padding:0;cursor:pointer}
 .ab b{font-size:4.4vh;line-height:1.1}
 .ab.dn{transform:translateY(.5vh);box-shadow:0 .3vh 0 #0006;filter:brightness(1.2)}
 #bJump{right:4vh;bottom:5vh;width:18vh;height:18vh;background:#3ad16b}
 #bGrab{right:24vh;bottom:4vh;width:13.5vh;height:13.5vh;background:#2fb6ff}
 #bFire{right:5vh;bottom:26vh;width:13vh;height:13vh;background:#ff7a2f;font-size:2.2vh}
+#bCam{left:5vh;bottom:33vh;width:11.5vh;height:11.5vh;background:#3a7bd1;font-size:2vh}
+#bCam.on{background:#62e3ff;color:#1a3a4a;text-shadow:none}
+#cross{position:absolute;left:50%;top:50%;width:2.8vh;height:2.8vh;margin:-1.4vh 0 0 -1.4vh;display:none;pointer-events:none;z-index:11}
+#cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 .25vh #0008,0 0 .5vh #000}
+#cross:before{left:50%;top:0;width:.35vh;height:100%;margin-left:-.17vh;border-radius:.2vh}
+#cross:after{top:50%;left:0;height:.35vh;width:100%;margin-top:-.17vh;border-radius:.2vh}
+#cross i{position:absolute;left:50%;top:50%;width:.7vh;height:.7vh;margin:-.35vh 0 0 -.35vh;border-radius:50%;background:#fff;box-shadow:0 0 0 .25vh #0008}
 #spawnBar{position:absolute;left:50%;bottom:8vh;transform:translateX(-50%);display:none;background:#0007;border:.45vh solid #fff;border-radius:2.2vh;padding:1vh 1.6vh;text-align:center;white-space:nowrap}
 #spawnBar .lb{font-size:2.2vh;font-weight:900;margin-bottom:.6vh;text-shadow:0 .2vh 0 #0008}
 #bSpawn{font-family:inherit;font-weight:900;font-size:3vh;border:none;border-radius:1.6vh;padding:1.2vh 2.4vh;color:#fff;background:#3a6cff;box-shadow:0 .5vh 0 #0006;cursor:pointer;text-shadow:0 .2vh 0 #0006}
@@ -95,6 +102,8 @@ canvas{display:block;touch-action:none}
   <button class="ab" id="bJump"><b>⬆</b>JUMP</button>
   <button class="ab" id="bGrab"><b>✋</b>GRAB</button>
   <button class="ab" id="bFire"><b>💥</b>FOAM</button>
+  <button class="ab" id="bCam"><b>📷</b>CAM</button>
+  <div id="cross"><i></i></div>
   <div id="spawnBar"><div class="lb" id="spLb">Blue Base — 8/16</div><button id="bSpawn">➕ SPAWN SOLDIER</button></div>
   <div id="hint"></div>
 </div>
